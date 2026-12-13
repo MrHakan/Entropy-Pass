@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
@@ -40,6 +40,8 @@ jobs:
     needs: version
     if: needs.version.outputs.version
     runs-on: windows-latest
+    permissions:
+      contents: write
     defaults:
       run:
         shell: bash
@@ -55,17 +57,17 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
-      - run: npm run tauri build -- --bundles msi,nsis
+      - run: npm run tauri build
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          awk -v head="## [$VERSION]" 'index($0, head) == 1 { found = 1; next } /^## \[/ { found = 0 } found' CHANGELOG.md > notes.md
+          awk -v head="## [$VERSION]" 'index($0, head) == 1 { found = 1; next } /^## \[|^\[[^]]*\]: / { found = 0 } found' CHANGELOG.md > notes.md
           if ! grep -q '[^[:space:]]' notes.md; then
             last=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
             git log --no-merges --format='- %s' ${last:+"$last..HEAD"} > notes.md
           fi
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Entropy-Pass v$VERSION" --notes-file notes.md \
-            src-tauri/target/release/entropy-pass.exe src-tauri/target/release/bundle/msi/*.msi \
-            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/entropy-pass.exe src-tauri/target/release/bundle/msi/*_${VERSION}_*.msi \
+            src-tauri/target/release/bundle/nsis/*_${VERSION}_*.exe
